@@ -16,3 +16,4 @@ frontend/test-results/
 frontend/playwright-report/
 # Secrets (none are needed, but never commit them)
 .env
+backend/.env

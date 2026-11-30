@@ -12,6 +12,8 @@ import AccountPanel from './components/AccountPanel.vue'
 import OrdersPanel from './components/OrdersPanel.vue'
 import BacktestPanel from './components/BacktestPanel.vue'
 import Toasts from './components/Toasts.vue'
+import AIPanel from './components/AIPanel.vue'
+import AssistantPanel from './components/AssistantPanel.vue'
 </script>
 
 <template>
@@ -38,9 +40,13 @@ import Toasts from './components/Toasts.vue'
         <IntegrityPanel class="integ" />
         <LogPanel class="grow" />
       </div>
+      <div class="col ai">
+        <AIPanel class="aidec" />
+        <AssistantPanel class="assist" />
+      </div>
     </main>
     <footer class="foot">
-      <span>SIMULATED WORKSTATION · no real orders · Part 4.2 indicators, simulated trading &amp; backtesting</span>
+      <span>SIMULATED WORKSTATION · no real orders · Part 4.3 AI-assisted trading · chat · vision · live voice</span>
       <span class="muted">Vue 3 · Lightweight Charts · FastAPI · SQLite · Yahoo Finance via yfinance</span>
     </footer>
   </div>
@@ -48,7 +54,9 @@ import Toasts from './components/Toasts.vue'
 
 <style scoped>
 .app { height: 100%; min-height: 860px; display: flex; flex-direction: column; }
-.grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 290px 1fr 320px; gap: 4px; padding: 4px; }
+.grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 270px 1fr 300px 380px; gap: 4px; padding: 4px; }
+.aidec { flex: 1; min-height: 0; }
+.assist { flex: 1.25; min-height: 0; }
 .col { display: flex; flex-direction: column; gap: 4px; min-height: 0; min-width: 0; }
 .grow { flex: 1; }
 .watch { flex: 0 0 auto; max-height: 200px; }
@@ -59,6 +67,9 @@ import Toasts from './components/Toasts.vue'
 .feed { flex: 0 1 auto; max-height: 300px; }
 .integ { flex: 0 1 auto; max-height: 190px; }
 .foot { display: flex; justify-content: space-between; padding: 3px 10px; font-size: 10px; color: var(--accent); border-top: 1px solid var(--line); background: #0e0b16; }
+@media (max-width: 1500px) {
+  .grid { grid-template-columns: 240px minmax(420px, 1fr) 270px 340px; font-size: 11px; }
+}
 @media (max-width: 1100px) {
   .grid { grid-template-columns: 1fr; overflow: auto; }
   .row { grid-template-columns: 1fr; }

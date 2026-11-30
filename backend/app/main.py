@@ -2,6 +2,8 @@
 
 Data path:  Yahoo WS -> YahooFeed -> CandleStore (SQLite) -> Hub -> browser WebSocket -> chart
 Part 4.2:   completed candles -> LiveTrader (SMA crossover) -> SimBroker (SQLite) -> account panel
+Part 4.3:   SMA cross PROPOSAL -> AIService.decide (Gemini + checks) -> SimBroker or HOLD -> ai_decisions
+            /api/ai/chat, /api/ai/vision (chart image), /ws/voice (relay to Gemini Live)
             stored completed candles -> run_backtest (event-driven) -> backtest panel
 """
 from __future__ import annotations
@@ -19,6 +21,9 @@ from pydantic import BaseModel
 from . import config
 from .db import connect
 from .feed import FakeFeed, YahooFeed, fake_history, now_ms, yahoo_history
+from .ai.live import voice_session
+from .ai.providers import AIError, Provider, make_provider
+from .ai.service import AIService
 from .backtest import run_backtest, save_run
 from .broker import BrokerConfig
 from .indicators import indicator_series
@@ -38,6 +43,30 @@ class BacktestBody(BaseModel):
     interval: str = "1m"
     fast: int = config.SMA_FAST
     slow: int = config.SMA_SLOW
+
+
+class DecisionBody(BaseModel):
+    symbol: str
+    execute: bool = False
+
+
+class ChatBody(BaseModel):
+    messages: list[dict]
+
+
+class VisionBody(BaseModel):
+    image: str                 # base64 PNG/JPEG (data: URL accepted)
+    question: str = ""
+    symbol: str = "BTC-USD"
+    interval: str = "1m"
+
+
+AI_HTTP = {"no_key": 503, "unavailable": 503, "closed": 503, "rate_limited": 429, "budget": 429,
+           "timeout": 504, "auth": 502, "bad_request": 502, "blocked": 502, "bad_response": 502}
+
+
+def ai_http_error(e: AIError) -> HTTPException:
+    return HTTPException(AI_HTTP.get(e.kind, 503), {"kind": e.kind, "message": e.message})
 
 
 def broker_config() -> BrokerConfig:
@@ -60,7 +89,7 @@ class Client:
 class Hub:
     """Owns the store, the feed and the connected browsers."""
 
-    def __init__(self, db_path, feed_mode: str):
+    def __init__(self, db_path, feed_mode: str, provider: Provider):
         self.db_path = db_path
         self.conn = connect(db_path)
         self.store = CandleStore(self.conn, config.INTERVALS, config.FINALIZE_GRACE_S)
@@ -75,12 +104,21 @@ class Hub:
                                   config.RECONNECT_MIN_S, config.RECONNECT_MAX_S)
         self.tasks: list[asyncio.Task] = []
         self.trader = LiveTrader(self.store, config.SYMBOLS, config.STRATEGY_INTERVAL,
-                                 config.SMA_FAST, config.SMA_SLOW, broker_config(), now_ms())
+                                 config.SMA_FAST, config.SMA_SLOW, broker_config(), now_ms(), gate=config.AI_GATE)
+        self.ai = AIService(self, provider)
 
     # ---------------------------------------------------------------- lifecycle
     async def start(self):
         self.store.record_feed_event(now_ms(), "startup", f"feed mode={self.feed_mode}")
         self.trader.prime()
+        try:
+            await asyncio.wait_for(self.ai.provider.setup(), 20)
+        except Exception as e:
+            log.warning("AI provider setup failed: %s", e)
+        st = self.ai.provider.status()
+        self.store.record_feed_event(now_ms(), "ai_setup",
+                                     f"provider={st['provider']} text={st['text_model']} live={st['live_model']}"
+                                     f"{' MOCK' if st['mocked'] else ''}{' – ' + str(st.get('setup_error')) if st.get('setup_error') else ''}")
         # The live stream starts immediately; history loads in parallel and is merged by the store
         # (a live-built candle always wins over a history bar for the same bucket).
         self.tasks = [asyncio.create_task(self.feed.run(), name="feed"),
@@ -151,6 +189,26 @@ class Hub:
             await self.broadcast({"type": "order", "order": o})
         for f in ev["fills"]:
             await self.broadcast({"type": "fill", "fill": f})
+        for p in ev["proposals"]:
+            await self.broadcast({"type": "proposal", "proposal": p})
+            asyncio.create_task(self.ai_decide(p))
+
+    async def ai_decide(self, p: dict, trigger: str = "sma_cross", execute: bool = True) -> dict:
+        try:
+            d = await self.ai.decide(p["symbol"], p["side"], trigger, p.get("signal_bar"), p.get("close"),
+                                     p.get("sma_fast"), p.get("sma_slow"), execute=execute)
+        except Exception as e:  # never let a decision crash the event loop
+            log.exception("AI decision failed")
+            d = {"symbol": p["symbol"], "status": "ai_error", "reason": f"{type(e).__name__}: {e}",
+                 "final_action": "HOLD", "order": None}
+        if trigger == "sma_cross" and p["symbol"] in self.trader.last_signal:
+            self.trader.last_signal[p["symbol"]]["order_status"] = (
+                f"AI {d['status']} → {d['order']['status'] if d.get('order') else 'no order'}")
+        await self.broadcast({"type": "ai_decision", "decision": d})
+        if d.get("order"):
+            await self.broadcast({"type": "order", "order": d["order"]})
+        await self.broadcast_status()
+        return d
 
     def indicator_tail(self, symbol: str, interval: str, n: int = 3) -> dict:
         cs = self.store.get_candles(symbol, interval, limit=config.SMA_SLOW + 80)
@@ -198,6 +256,7 @@ class Hub:
                 "intervals": list(config.INTERVALS), "last_tick": self.last_tick,
                 "history": self.history_state, "db": self.store.stats(), "db_path": str(self.db_path),
                 "account": self.trader.broker.snapshot(self.marks()),
+                "ai": self.ai.status(),
                 "strategy": {s: self.trader.strategy_status(s) for s in config.SYMBOLS}}
 
     def marks(self) -> dict[str, float]:
@@ -247,13 +306,16 @@ class Hub:
             cl.replay_task = None
 
 
-def create_app(db_path=None, feed_mode=None, start_feed: bool = True) -> FastAPI:
+def create_app(db_path=None, feed_mode=None, start_feed: bool = True, ai_provider=None) -> FastAPI:
+    """ai_provider: a Provider instance, or a kind ('gemini'|'mock'|'none'|'auto'); default AI_PROVIDER."""
     db_path = db_path or config.DB_PATH
     feed_mode = feed_mode or config.FEED_MODE
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
-        hub = Hub(db_path, feed_mode)
+        prov = ai_provider if isinstance(ai_provider, Provider) else make_provider(
+            ai_provider or config.AI_PROVIDER, config.GEMINI_API_KEY, config)
+        hub = Hub(db_path, feed_mode, prov)
         app.state.hub = hub
         if start_feed:
             await hub.start()
@@ -355,6 +417,53 @@ def create_app(db_path=None, feed_mode=None, start_feed: bool = True) -> FastAPI
         import json as _json
         return [{**{k: r[k] for k in ("id", "created_ms", "symbol", "interval", "fast", "slow", "bars")},
                  "metrics": _json.loads(r["metrics_json"])} for r in rows]
+
+    # ---------------------------------------------------------------- Part 4.3 AI
+    @app.get("/api/ai/status")
+    def ai_status():
+        return hub().ai.status()
+
+    @app.get("/api/ai/decisions")
+    def ai_decisions(limit: int = 20):
+        return hub().ai.recent_decisions(min(limit, 200))
+
+    @app.post("/api/ai/decision")
+    async def ai_decision(body: DecisionBody):
+        """Decision API: ask the model about the CURRENT situation of a symbol.
+        The SMA state proposes (BUY if bullish & flat, SELL if bearish & long, else HOLD); the model
+        confirms or holds; checks run; with execute=true a checked BUY/SELL becomes a simulated order."""
+        if body.symbol not in config.SYMBOLS:
+            raise HTTPException(404, f"unknown symbol {body.symbol}")
+        h = hub()
+        proposed = h.ai.proposal_from_state(body.symbol)
+        st = h.trader.strategy_status(body.symbol)
+        return await h.ai_decide({"symbol": body.symbol, "side": proposed, "signal_bar": None,
+                                  "close": None, "sma_fast": st.get("sma_fast"), "sma_slow": st.get("sma_slow")},
+                                 trigger="manual", execute=body.execute)
+
+    @app.post("/api/ai/chat")
+    async def ai_chat(body: ChatBody):
+        if not body.messages or not str(body.messages[-1].get("text", "")).strip():
+            raise HTTPException(400, "empty message")
+        try:
+            return await hub().ai.chat(body.messages)
+        except AIError as e:
+            raise ai_http_error(e)
+
+    @app.post("/api/ai/vision")
+    async def ai_vision(body: VisionBody):
+        try:
+            return await hub().ai.vision(body.image, body.question, body.symbol, body.interval)
+        except OverflowError as e:
+            raise HTTPException(413, str(e))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        except AIError as e:
+            raise ai_http_error(e)
+
+    @app.websocket("/ws/voice")
+    async def ws_voice(ws: WebSocket):
+        await voice_session(ws, hub(), connect=getattr(app.state, "live_connect", None))
 
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket):

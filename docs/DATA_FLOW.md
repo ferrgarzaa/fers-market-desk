@@ -43,6 +43,18 @@
 ```
 The details and assumptions are in [STRATEGY.md](STRATEGY.md).
 
+## Part 4.3 additions
+```
+ SMA cross on completed 1m candle ─► proposal ─► AIService.decide ─► pre-checks ─► Gemini (JSON) ─► validate
+        ─► accepted: SimBroker.submit (fills at next open AFTER the decision) | held/rejected/skipped/ai_error: HOLD
+        ─► ai_decisions + ai_log ─► WS "ai_decision" (+ "order")
+ Browser chat     ─► POST /api/ai/chat   ─► snapshot + conversation ─► Gemini ─► reply
+ Browser 📷       ─► chart.takeScreenshot() PNG ─► POST /api/ai/vision ─► image + numeric context ─► Gemini ─► analysis
+ Browser 🎙 mic   ─► 16 kHz PCM16 ─► WS /ws/voice ─► backend relay ─► Gemini Live ─► 24 kHz PCM16 + transcripts ─► speakers
+                                                     ▲ tool call get_workstation_state answered by the backend
+```
+Details: [AI.md](AI.md).
+
 ## Messages over `/ws`
 
 Server → browser
@@ -58,6 +70,7 @@ Server → browser
 | `replay_start` / `replay_candle` / `replay_done` | stored revisions, in order | during replay |
 | `indicators` (inside `snapshot`) / `indicators_tail` | SMA fast/slow points, confirmed and provisional signals | on snapshot / each candle push |
 | `order` / `fill` | a new simulated order (pending or skipped) / an execution | when the live bot acts |
+| `proposal` / `ai_decision` | an SMA cross sent to the AI / the checked decision | on each cross, or on Ask AI |
 
 Browser → server: `subscribe {symbol, interval}`, `replay {speed}`, `stop_replay`, `observations`.
 

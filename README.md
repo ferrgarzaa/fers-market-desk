@@ -7,7 +7,9 @@ Part 4.1 delivers the live dashboard (candles and volume), persistence of every 
 
 **Part 4.2** adds SMA 9/21 indicators with crossover signals, a live simulated trading bot with full accounting, and an event-driven backtester. See [docs/STRATEGY.md](docs/STRATEGY.md).
 
-![Part 4.2 dashboard](docs/evidence/e2e-4.2-dashboard.png)
+**Part 4.3** adds Google Gemini in four roles: an **AI decision step** (the SMA crossover proposes, the model confirms or holds, and the app checks the answer before any simulated order), a **grounded chatbot**, **vision** on chart screenshots, and **two-way live speech** through the Gemini Live API. See [docs/AI.md](docs/AI.md).
+
+![Part 4.3 dashboard](docs/evidence/e2e-4.3-ai.png)
 
 ## What you see
 
@@ -26,13 +28,23 @@ Part 4.1 delivers the live dashboard (candles and volume), persistence of every 
 | **Strategy** (4.2) | SMA values, bullish or bearish state, last confirmed signal, and the provisional-signal warning for the selected symbol |
 | **Sim account** (4.2) | Equity, cash, realized and unrealized P/L, fees, positions; reset button |
 | **Orders & fills** (4.2) | Every signal the live bot produced: pending, filled (fill bar, quantity, price, fee, P/L) or skipped (with the reason) |
+| **AI decisions** (4.3) | Every decision: the SMA proposal, the AI action and confidence, the explanation, ✓/✗ for every check, the final action (trade or NO TRADE) with the order status, and the exact context sent and raw answer. Includes the *Ask AI (dry run)* and *Ask AI & act* buttons |
+| **Assistant** (4.3) | A grounded chatbot; 📷 sends a chart screenshot to the vision model; 🎙 starts two-way live speech (Gemini Live), with transcripts in the same conversation |
 | **Backtest** (4.2) | Runs the strategy on the stored completed candles of the selected symbol and interval. Shows return vs. buy-and-hold, drawdown, trades, win rate, fees, the equity curve and the trade list |
 
 ## Requirements
 
 * **Python 3.10+** (`python3 --version`)
 * **Node.js 20.19+** (`node --version`) — needed by Vite 8
-* Internet access to Yahoo Finance. **No API keys or credentials are needed**, and none are stored in this repository.
+* Internet access to Yahoo Finance (no key needed).
+* For Part 4.3: a **Google Gemini API key** from https://aistudio.google.com/apikey (free tier; use a personal Google account if your school account blocks AI Studio). Without a key the app still runs: the AI is shown as *unavailable* and the bot holds.
+
+### API key (Part 4.3)
+Create `backend/.env` containing one line:
+```
+GEMINI_API_KEY=your-key-here
+```
+`backend/.env` is listed in `.gitignore`, so it is never committed. The key is read only by the backend and never reaches the browser. To run without a key, set `AI_PROVIDER=mock` for deterministic answers labelled **MOCK**, or leave it unset for *AI unavailable*.
 
 ## Quick start
 
@@ -83,6 +95,14 @@ No separate step is needed. On startup, `app/db.py` creates `backend/data/market
 | `STARTING_CASH` | `100000` | Simulated starting cash |
 | `FEE_RATE` / `SLIPPAGE` | `0.001` / `0.0005` | Commission and slippage per fill |
 | `ALLOC` | `0.10` | Fraction of cash each BUY spends |
+| `GEMINI_API_KEY` | – | Gemini key; put it in `backend/.env`, never in git |
+| `AI_PROVIDER` | `auto` | `auto` (Gemini when a key exists, else none), `gemini`, `mock`, `none` |
+| `GEMINI_TEXT_MODEL` / `GEMINI_LIVE_MODEL` | auto | Override the automatic model choice |
+| `AI_GATE` | `1` | The bot asks the AI before acting on a cross (`0` = SMA only, as in 4.2) |
+| `AI_MIN_CONFIDENCE` | `0.6` | Below this confidence the trade is held |
+| `AI_FALLBACK` | `hold` | What to do when the AI is unavailable: `hold` or `sma` |
+| `AI_MAX_DATA_AGE_S` | `120` | Older data → skip and do not call the AI |
+| `AI_MAX_CALLS_PER_DAY` | `400` | Guard for the free-tier quota |
 
 ## Demonstrating the unavailable feed
 1. **Operator toggle:** click **⚠ Simulate feed outage** in the Feed status panel. The backend closes the Yahoo socket, the state becomes UNAVAILABLE, a pink banner appears over the chart, ticks stop being stored, and an event is logged. Click again to reconnect.
@@ -91,12 +111,13 @@ No separate step is needed. On startup, `app/db.py` creates `backend/data/market
 
 ## Tests
 ```bash
-cd backend && python -m pytest -v                              # 52 unit + API tests
+cd backend && python -m pytest -v                              # 99 unit + API tests (AI fully mocked)
 cd frontend && npx playwright install chromium && npx playwright test   # browser test (fake feed)
 ```
 GitHub Actions runs both suites on every push ([.github/workflows/ci.yml](.github/workflows/ci.yml)). The details are in [docs/VERIFICATION.md](docs/VERIFICATION.md).
 
 ## Documents
+* [docs/AI.md](docs/AI.md) — the decision API and its checks, the chatbot, vision and live voice: what each one receives and returns, and how failures are handled
 * [docs/STRATEGY.md](docs/STRATEGY.md) — indicators, crossover rule, execution assumptions, accounting, backtest method and its limits
 * [docs/DATA_FLOW.md](docs/DATA_FLOW.md) — the path from Yahoo to the chart, and the handling of duplicates, revisions and out-of-order data
 * [docs/SCHEMA.md](docs/SCHEMA.md) — the SQLite schema

@@ -26,3 +26,15 @@ The student reviewed the generated code, ran it locally against live Yahoo data,
 * The browser tests were made independent of tab state and of earlier runs (EVIDENCE-LOG #8).
 * The trusted reference for the SMA is pandas `rolling().mean()`, which was already installed as a yfinance dependency, so no new library was added.
 * The 4.2 demo video was captured by the agent from my running app (live Yahoo data) through the Claude desktop app's browser pane. The agent ran the six backtests and assembled the frames with captions (ffmpeg). I started the app myself.
+
+## Part 4.3
+| Tool / model | Used for |
+|---|---|
+| **Claude Opus 5.5** (same agent workspace) | Researched the current Gemini models, free-tier limits and the Live API message format (web search, Nov 30 2026). Generated `app/ai/*` (provider client, decision checks, service, voice relay), `voice.js`, the AI and Assistant panels, 47 new tests (41 AI + 6 voice) and docs/AI.md. Ran all tests and browser checks, and updated the launcher so that it asks for the key locally |
+| **Google Gemini** (inside the app, not used to write code) | Text and vision: a Flash-Lite model picked automatically. Live speech: a Gemini Live model. The exact models used are recorded in the AI panel and `ai_log` |
+
+**Choices:** I asked the agent to decide the provider and how the SMA and the AI work together. It chose Gemini (free tier, one key for all four roles) and "the SMA proposes, the AI confirms, the app checks". I chose English for the chat and the voice.
+
+**Where the approach changed and why:** Flash-Lite instead of 3.8 Flash because of the free-tier quota (EVIDENCE-LOG #11); a personal Google account because Penn State blocks AI Studio (#12); and the voice-relay fallback fix found by a test (#13).
+
+**Keys and privacy:** I typed the Gemini key into the launcher on my laptop, which writes only `backend/.env` (git-ignored). The agent never saw the key, and it is not in the repository, the chat, the logs or the browser.

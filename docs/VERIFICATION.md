@@ -48,9 +48,19 @@
 | `test_live_bot_makes_exactly_the_backtest_trades` | **Live (incremental) bot == backtest**: identical fills |
 | `test_part42_endpoints_indicators_account_backtest` | The API end to end with the fake feed |
 
+### Part 4.3 tests (99 tests total, all passing; **every AI test is mocked**)
+| File | What it checks |
+|---|---|
+| `test_ai.py` – validation | A valid answer is accepted; code fences are tolerated; **10 invalid answers** (prose, empty, array, missing field, string or bool confidence, `STRONG BUY`, an inversion to SELL, confidence 1.4, a 2-character explanation) are each rejected by exactly the expected check and never trade; low confidence and HOLD are held; pre-checks cover a down feed, stale data, nothing to sell and already long |
+| `test_ai.py` – Gemini client | Model auto-pick from the list; the key is sent in the header and never in the URL or error text; JSON mode and image parts; HTTP 401/403/429/400/500/503 classified; timeout, blocked and empty answers; unreachable at startup keeps the defaults and reports it |
+| `test_ai.py` – decision path | Accepted → a pending order that fills after the decision; the exact context sent (proposal, SMA, account, data age, candles); a rejected inversion, prose or a weak answer creates no order; **timeout, 429, unavailable and auth → HOLD** with the error logged; `AI_FALLBACK=sma`; a stale feed skips the call entirely; no key → HOLD; the budget guard; the endpoint and the bot gate |
+| `test_ai.py` – chat & vision | The chat system prompt contains the workstation state (cash, symbols, data age, feed); no key → 503, 429 → 429, empty → 400; vision sends the PNG and the numeric context; bad base64 or GIF → 400; too large → 413 |
+| `test_voice.py` | Fake Gemini Live upstream. **Happy path:** setup (model, AUDIO, grounded system prompt, tool), audio both ways, transcripts, and the `get_workstation_state` tool answered with the account; the key never reaches the browser. **Failures:** setup rejected (falls back to the next model, then reports the code and reason), upstream unreachable, session dropped (code 1011), no key, and labelled mock mode |
+
 ### Browser — `cd frontend && npx playwright test`
 `e2e/dashboard.spec.js` starts the real backend (`FEED_MODE=fake`) and Vite, then checks:
 the feed badge shows LIVE, the chart canvas renders, the watchlist has prices, data age is shown, the provisional candle tag is visible, stored observations are listed, the interval selector works, **the outage banner, panel state and event log entry appear**, the feed recovers to LIVE, and the replay banner appears and returns to live. The screenshots are saved to `docs/evidence/e2e-*.png`.
+A third test (Part 4.3) runs with `AI_PROVIDER=mock` and Chrome's **fake microphone**. It checks the MOCK provider pill, *Ask AI & act* (a decision card with status and check chips), a chat reply, vision (the chart thumbnail and an answer), and live voice (READY → the mock spoken reply → stop). The screenshot is `docs/evidence/e2e-4.3-ai.png`.
 A second test (Part 4.2) checks the SMA legend (SMA9 and SMA21 with values), that the Strategy panel is primed (BULLISH or BEARISH), the Sim account panel, and a backtest run (metrics, trades table, equity-curve canvas). The screenshot is saved to `docs/evidence/e2e-4.2-dashboard.png`.
 
 ## Mocked vs. live — what each piece of evidence establishes

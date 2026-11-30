@@ -18,7 +18,20 @@ export const state = reactive({
   backtest: null,            // last backtest result
   backtestBusy: false,
   backtestError: '',
+  // Part 4.3
+  aiDecisions: [],           // newest first
+  aiBusy: false,
+  chat: [],                  // assistant conversation: {who: user|ai|system, kind, text, model, mocked, img}
+  chatBusy: false,
+  voice: { state: 'off', error: '', model: '', mocked: false, listening: false, speaking: false, muted: false },
 })
+
+export const chartApi = { capture: null }   // ChartPanel registers a screenshot function here
+
+export function pushChat(m) {
+  state.chat.push({ t: Date.now(), ...m })
+  if (state.chat.length > 200) state.chat.splice(0, state.chat.length - 200)
+}
 
 function toast(kind, text) {
   const id = Math.random()
@@ -102,6 +115,16 @@ function handle(m) {
       if (m.order.status === 'skipped') toast('skip', `SIGNAL ${m.order.side} ${m.order.symbol} skipped: ${m.order.note}`)
       else toast('order', `SIGNAL ${m.order.side} ${m.order.symbol} → order pending (fills at next candle open)`)
       break
+    case 'proposal':
+      toast('order', `SMA proposes ${m.proposal.side} ${m.proposal.symbol} → asking the AI to confirm…`)
+      break
+    case 'ai_decision': {
+      const d = m.decision
+      state.aiDecisions = [d, ...state.aiDecisions.filter((x) => x.id !== d.id)].slice(0, 50)
+      toast(d.final_action === 'HOLD' ? 'skip' : d.final_action === 'BUY' ? 'buy' : 'sell',
+        `AI ${d.status.toUpperCase()}: ${d.proposed} ${d.symbol} → ${d.final_action}${d.order ? ' (order ' + d.order.status + ')' : ''}`)
+      break
+    }
     case 'fill':
       toast(m.fill.side === 'BUY' ? 'buy' : 'sell',
         `SIM FILL ${m.fill.side} ${m.fill.qty.toPrecision(4)} ${m.fill.symbol} @ ${m.fill.fill_price.toFixed(2)}` +
@@ -150,9 +173,59 @@ export async function runBacktest(fast, slow) {
   }
 }
 
+async function postJSON(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const data = await r.json().catch(() => ({}))
+  if (!r.ok) {
+    const d = data.detail
+    const msg = typeof d === 'object' && d ? `${d.kind}: ${d.message}` : (d || r.statusText)
+    throw new Error(`HTTP ${r.status} – ${msg}`)
+  }
+  return data
+}
+
+export async function loadDecisions() {
+  try { state.aiDecisions = await (await fetch('/api/ai/decisions?limit=30')).json() } catch {}
+}
+
+export async function askAI(execute) {
+  state.aiBusy = true
+  try {
+    await postJSON('/api/ai/decision', { symbol: state.symbol, execute })
+  } catch (e) {
+    toast('skip', `AI decision failed: ${e.message}`)
+  } finally { state.aiBusy = false }
+}
+
+export async function sendChat(text) {
+  pushChat({ who: 'user', kind: 'chat', text })
+  state.chatBusy = true
+  const messages = state.chat.filter((m) => m.kind === 'chat').map((m) => ({ role: m.who === 'user' ? 'user' : 'assistant', text: m.text }))
+  try {
+    const r = await postJSON('/api/ai/chat', { messages })
+    pushChat({ who: 'ai', kind: 'chat', text: r.reply, model: r.model, mocked: r.mocked, latency: r.latency_ms })
+  } catch (e) {
+    pushChat({ who: 'system', kind: 'error', text: `Chatbot unavailable – ${e.message}` })
+  } finally { state.chatBusy = false }
+}
+
+export async function analyzeChart(question) {
+  if (!chartApi.capture) return
+  const img = chartApi.capture()
+  pushChat({ who: 'user', kind: 'vision', text: question || 'What does this chart show?', img })
+  state.chatBusy = true
+  try {
+    const r = await postJSON('/api/ai/vision', { image: img, question, symbol: state.symbol, interval: state.interval })
+    pushChat({ who: 'ai', kind: 'vision', text: r.analysis, model: r.model, mocked: r.mocked, latency: r.latency_ms })
+  } catch (e) {
+    pushChat({ who: 'system', kind: 'error', text: `Vision model unavailable – ${e.message}` })
+  } finally { state.chatBusy = false }
+}
+
 export async function resetAccount() {
   await fetch('/api/account/reset', { method: 'POST' })
 }
 
+loadDecisions()
 setInterval(() => { state.now = Date.now() }, 250)
 setInterval(() => send({ action: 'observations' }), 2000)

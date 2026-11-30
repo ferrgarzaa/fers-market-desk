@@ -25,10 +25,21 @@ Vue 3 (Vite), FastAPI, SQLite, all on localhost, as the course requires. Chartin
 17. **Benchmark with the same sizing.** Comparing the 10%-sized strategy with a 100% buy-and-hold would be unfair. The benchmark buys the same 10% at the first bar and holds it.
 18. **Decisions are not revised retroactively.** A late tick can revise a stored candle, but it does not change a decision already taken. The revision remains visible in the 4.1 data layer.
 
+## Part 4.3 decisions
+19. **The SMA proposes, the AI confirms, the app checks.** The model can veto a crossover but can never invent or invert a trade. This keeps the tested, backtested rule as the only source of trade ideas, and makes the AI a risk filter whose every answer is checked.
+20. **Fail safe.** Any AI failure (no key, timeout, 429, invalid answer) results in HOLD, recorded with the reason. `AI_FALLBACK=sma` is available but off by default.
+21. **The fill happens after the decision.** The order fills at the open of the next candle after the model answered. A fill at the signal candle's next open could be earlier than the decision itself.
+22. **Pre-checks before spending a call.** Stale data or a position-rule violation is resolved locally, which saves free-tier quota and gives a clearer reason.
+23. **Backend relay for live audio.** The key stays server-side, the session is grounded through a `get_workstation_state` tool, and failures are surfaced and logged.
+24. **Automatic model choice.** The model list is queried at startup with Flash-Lite preferred, because the free tier allows about 20 requests a day for 3.8 Flash. Model names change often, so nothing is hard-coded without a fallback.
+25. **Mocked and live never mix.** A `mocked` flag is stored on every call and decision, the UI shows MOCK pills, mock text starts with "MOCK", and the tests never call Google.
+26. **Everything is auditable.** The exact context sent, the raw answer and every check are stored and visible in the UI.
+
 ## UI (chosen by the student)
 * Theme: dark purple and pink. Background `#13101c`, panels `#1c1729`, up `#4ade80`, down `#f472b6`, accent `#a855f7`, text `#e9e4f5`.
 * Font: JetBrains Mono, with tabular numbers so digits line up, in a Bloomberg-terminal style.
 * Layout: a dense terminal grid with the watchlist and replay on the left, the chart and stored observations in the centre, and feed status, SQLite integrity and the event log on the right.
 * Extras: scrolling ticker tape, a green or pink flash when a price changes, a provisional candle with a faded body and a dashed line, an ET clock and the NYSE session.
 * Interval selector: 1m, 5m and 15m, all maintained at the same time by the backend.
+* Part 4.3: a fourth column with the **AI decisions** log (status pills, ✓/✗ check chips, expandable context) and the **Assistant** (one conversation for typed chat, vision answers with the chart thumbnail, and voice transcripts; a voice status bar shows listening and speaking).
 * Part 4.2 (everything on one screen, as I chose): SMA9 in cyan `#22d3ee` and SMA21 in amber `#fbbf24` on the chart; a green ▲ BUY / pink ▼ SELL arrow for each confirmed cross and a purple ● `BUY?/SELL?` for a provisional one; an SMA legend row; the **Sim account** panel (left); **Orders & fills** and **Backtest** panels (under the chart); the **Strategy** panel (right). Feed events and observations now share one tabbed panel. A pop-up appears for every simulated order or fill.

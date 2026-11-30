@@ -74,3 +74,17 @@ SELECT o.id, o.symbol, o.side, o.status, o.note, datetime(o.signal_bar,'unixepoc
 FROM sim_orders o LEFT JOIN sim_fills f ON f.order_id = o.id
 WHERE o.account_id = 'live' ORDER BY o.id;
 ```
+
+---
+## Part 4.3 tables (`backend/app/ai/service.py`)
+
+### `ai_log` — every model call or voice session
+`id, time_ms, kind (decision|chat|vision|voice), provider (gemini|mock|none|…), model, mocked, latency_ms, ok, error_kind, error, request, response`. Request and response are truncated, and the API key is never included.
+
+### `ai_decisions` — every trading decision, including skipped and failed ones
+`id, time_ms, symbol, interval, trigger (sma_cross|manual), proposed, signal_bar, signal_close, context_json` (exactly what was sent), `raw_response, checks_json, ai_action, confidence, explanation, final_action, status (accepted|held|rejected|skipped|ai_error|fallback_sma), reason, executed, order_id → sim_orders, order_status, provider, model, mocked, latency_ms, ai_log_id → ai_log`.
+
+```sql
+SELECT datetime(time_ms/1000,'unixepoch') t, symbol, proposed, ai_action, confidence, final_action, status, reason
+FROM ai_decisions ORDER BY id DESC LIMIT 20;
+```

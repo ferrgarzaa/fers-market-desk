@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { CandlestickSeries, CrosshairMode, HistogramSeries, LineSeries, LineStyle, createChart, createSeriesMarkers } from 'lightweight-charts'
-import { onChartMessage, selectInterval, state } from '../store.js'
+import { chartApi, onChartMessage, selectInterval, state } from '../store.js'
 import { ET, FEED_STATES, ageClass, fmtAge, fmtPrice, fmtTimeET, fmtVol } from '../format.js'
 
 const el = ref(null)
@@ -157,6 +157,8 @@ onMounted(() => {
     else { hovering = false; legend.value = latest.value }
   })
   unsubscribe = onChartMessage(onMessage)
+  // vision: a PNG of exactly what the user sees (candles, volume, SMA lines, markers)
+  chartApi.capture = () => chart.takeScreenshot().toDataURL('image/png')
 })
 onBeforeUnmount(() => { unsubscribe?.(); chart?.remove() })
 

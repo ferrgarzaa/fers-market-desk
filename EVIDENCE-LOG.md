@@ -79,3 +79,43 @@ Each entry links an intention, the instruction that produced it, the resulting c
 * **Test:** `test_live_bot_makes_exactly_the_backtest_trades` feeds 500 candles to `LiveTrader`, each as an "open" event and then a "complete" event, and compares the fills with `run_backtest` on the same candles. They match on bar, side, price and quantity (to 1e-8).
 * **Live observation (fake feed, local run):** TSLA crossed up on the 17:16 UTC 1m candle. The order stayed *pending* and was filled at the **17:17 open**: 330.5389 × 1.0005 = 330.7042, fee $9.99, cash exactly $90,000.00. The account then showed equity − 100,000 = realized + unrealized = −0.6638. The same run recorded an AAPL SELL as *skipped — no position to sell*.
 * **Uncertainty:** that run used the fake feed. The Yahoo run is shown in the video and in the report.
+
+---
+## Part 4.3
+
+### 11. Revised approach — model choice forced by the free-tier quota
+* **Question:** which Gemini model should serve the decisions, the chat and vision?
+* **Evidence:** a web search on Nov 30 2026 showed that the free tier allows Gemini 3.8 Flash only **20 requests per day**, against about 500 for Flash-Lite. Model names also differ across Google's pages (3.6, 3.7, 3.8, …).
+* **Decision:** no single hard-coded model. At startup the backend calls `GET /v1beta/models` and picks from a preference list that puts Flash-Lite first. `GEMINI_TEXT_MODEL` and `GEMINI_LIVE_MODEL` override the choice, and the chosen models are shown in the AI panel and logged as `ai_setup`. A daily budget guard (`AI_MAX_CALLS_PER_DAY=400`) and pre-checks that resolve stale data or position rules without calling the model protect the quota.
+* **Relevant code** (`backend/app/ai/providers.py`):
+  ```python
+  if not self.text_model:
+      self.text_model = next((m for m in self.text_pref if m in names), None) or next(
+          (n for n in names if "generateContent" in methods.get(n, []) and "flash" in n), None)
+  ```
+* **Tests:** `test_gemini_setup_picks_models_and_sends_key_in_header_only`, `test_budget_guard`, `test_stale_feed_skips_the_ai_call`.
+
+### 12. Failure — the university account cannot use AI Studio
+* **Observation:** signing in to AI Studio with my Penn State Google account showed *"you do not have access to AI Studio … your account is managed by an organization that has this service turned off"*.
+* **Decision:** I created the key with a personal Google account. The README now says to use a personal account when a school account is blocked. The key is typed into the launcher on my laptop, which writes only `backend/.env` (git-ignored). It was never pasted into the chat, committed or sent to the browser.
+
+### 13. Failure caught by a test — the voice relay ignored the provider's model list
+* **Intended behaviour:** when Gemini Live rejects the session setup for one model, try the next live model.
+* **Observation:** `test_setup_rejected_tries_next_model_then_reports` failed with `'models/gemini-3.8-live' != 'models/live-b'`. The relay was building its fallback list from the global `config.LIVE_MODEL_PREFERENCE` instead of the provider's own preference list, so a provider configured with other models would retry the wrong ones.
+* **Decision / fix** (`backend/app/ai/live.py`):
+  ```python
+  prefs = getattr(prov, "live_pref", None) or config.LIVE_MODEL_PREFERENCE
+  candidates = [prov.live_model] + [m for m in prefs if m != prov.live_model and ...]
+  ```
+  Result: 99/99 tests pass.
+
+### 14. Design decision — the AI may confirm or hold, never invert
+* **Question:** how should the SMA crossover and the model work together?
+* **Decision:** the crossover (tested and backtested) is the only source of trade ideas. The model acts as a checked filter. A SELL answer to a BUY proposal is **rejected** (`no_inversion`), and every failure path ends in HOLD. The order fills at the open of the next candle **after the model answered**, never at a price from before the decision.
+* **Tests:** `test_invalid_answers_are_rejected_and_never_trade[…no_inversion]`, `test_accepted_decision_creates_order_that_fills_after_the_decision`, `test_unavailable_ai_fails_safe_to_hold[timeout|rate_limited|unavailable|auth]`.
+
+### 15. Design decision — relay live audio through the backend
+* **Question:** should the browser connect to Gemini Live directly, or through our backend?
+* **Decision:** through the backend (`/ws/voice`). The key stays server-side, the model is grounded with a `get_workstation_state` tool that the backend answers with fresh data, and failures (no key, unreachable, setup rejected, dropped session, microphone denied) become clear UI messages and rows in `ai_log`.
+* **Tests:** `test_voice.py` (6 tests with a fake upstream), plus the Playwright test with Chrome's fake microphone.
+* **Uncertainty:** the fake upstream follows the documented message format. The real Gemini Live behaviour is shown in the live run and the video.

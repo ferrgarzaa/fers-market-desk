@@ -58,3 +58,30 @@ test('Part 4.2: SMA lines, strategy state, sim account and a backtest are visibl
   await page.getByTestId('iv-5m').click()
   await expect(page.getByTestId('sma-legend')).toContainText('SMA21')
 })
+
+test('Part 4.3: AI decision with checks, grounded chat, chart vision and voice (MOCK provider)', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByTestId('feed-badge')).toContainText('FEED LIVE')
+  await expect(page.getByTestId('ai-provider')).toContainText('MOCK')
+  // decision API through the UI: a card with status, checks and the action taken or skipped
+  await page.getByTestId('ask-ai-act').click()
+  const card = page.getByTestId('ai-decision').first()
+  await expect(card).toContainText('proposed')
+  await expect(card).toContainText(/ACCEPTED|HELD|SKIPPED|REJECTED/)
+  await expect(card).toContainText(/fresh_data/)
+  // chatbot
+  await page.getByTestId('chat-input').fill('How is my account?')
+  await page.getByTestId('chat-send').click()
+  await expect(page.getByTestId('assistant')).toContainText('MOCK reply')
+  // vision: the chart screenshot is sent
+  await page.getByTestId('vision-btn').click()
+  await expect(page.getByTestId('assistant')).toContainText('MOCK vision: received a')
+  await expect(page.locator('img.thumb').first()).toBeVisible()
+  // live voice with a fake microphone
+  await page.getByTestId('voice-btn').click()
+  await expect(page.getByTestId('voice-state')).toContainText('READY')
+  await expect(page.getByTestId('assistant')).toContainText('MOCK voice: the simulated account equity is', { timeout: 15000 })
+  await page.screenshot({ path: '../docs/evidence/e2e-4.3-ai.png' })
+  await page.getByTestId('voice-btn').click()
+  await expect(page.getByTestId('voice-state')).toContainText('OFF')
+})
