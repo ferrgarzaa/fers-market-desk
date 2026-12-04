@@ -7,7 +7,7 @@
 |---|---|
 | **GitHub repository** | https://github.com/ferrgarzaa/fers-market-desk |
 | **Submitted commit** | `86a6156bafe81c4b188578b2028f6ac1efb96841` — https://github.com/ferrgarzaa/fers-market-desk/commit/86a6156bafe81c4b188578b2028f6ac1efb96841 |
-| **Demo + process video (48 s)** | https://github.com/ferrgarzaa/fers-market-desk/blob/main/docs/demo/fers-market-desk-4.3-demo.mp4 (click *View raw* / download to play) |
+| **Demo + process video (52 s, with sound)** | https://github.com/ferrgarzaa/fers-market-desk/blob/main/docs/demo/fers-market-desk-4.3-demo.mp4 (click *View raw* / download to play) |
 | **CI (GitHub Actions)** | https://github.com/ferrgarzaa/fers-market-desk/actions |
 | **AI design** | [docs/AI.md](docs/AI.md) · [EVIDENCE-LOG.md](EVIDENCE-LOG.md) (#11–#16) · [AI-USE.md](AI-USE.md) |
 
@@ -64,7 +64,7 @@
 4. **Hold examples:** on an AAPL crossover BUY (#7), the model answered **HOLD 0.90**: *"volume of 0.0 … SMA separation 0.00156% … this crossover unreliable"* (it was after hours), so no trade was made. Two SELL proposals without a position were **skipped** without calling the AI.
 5. **Chatbot:** *"The AI sold ETH because the fast SMA (1601.77) was below the slow SMA (1604.21)… realized loss of −$935.96… cash $89,064.04 and a total equity of $97,333.22… ETH data age is 6.8 seconds."*
 6. **Vision (5.4 s):** it read the sharp drop, the volume spike near 20:15 and SMA9 under SMA21, matched them to the numeric SMAs, and said that decimals cannot be read reliably from pixels.
-7. **Live voice (`gemini-3.8-live`):** the spoken question led to a **tool call `get_workstation_state`** and then a spoken answer: *"Your overall account return is currently negative 2.69%, with total equity at 97,307 dollars and 35 cents… BTC at approximately 52,613 dollars."*
+7. **Live voice (`gemini-3.8-live`) with my real microphone** (in Chrome, 20:56 ET; this clip is in the video with sound): I asked *"Can you give me an overview of the market, please?"*. The model called **`get_workstation_state`** and answered aloud that the market was showing a general downturn, citing the current Bitcoin and Ethereum prices from the workstation. Asked which stock is strong, it declined to give financial advice and pointed out that the workstation is simulated. Earlier, the recorded sample question had also produced a tool call and a spoken answer: *"Your overall account return is currently negative 2.69%, with total equity at 97,307 dollars and 35 cents…"*
 
 The table of all 13 live decisions is in [EVIDENCE-LOG #16](EVIDENCE-LOG.md).
 
@@ -101,7 +101,7 @@ The table of all 13 live decisions is in [EVIDENCE-LOG #16](EVIDENCE-LOG.md).
 ## 6. Remaining limitations
 * **Model quality is not guaranteed.** The checks only guarantee that a bad answer cannot cause an unintended simulated action. Under high demand the free-tier model sometimes times out or returns 503, and the bot then holds.
 * **The AI step is not backtested.** Backtesting it would spend quota, and the model may already know historical prices through its training data, which is a form of look-ahead. The backtest covers the SMA rule only.
-* **Voice demo limits:** the live demo used the recorded spoken question, because the browser pane blocks microphones. A real microphone uses the same path, which Playwright exercises with a fake microphone. Gemini's input transcription showed only the first word, although its answer matched the whole question. The video shows the transcripts and has no sound.
+* **Voice:** two-way speech was demonstrated with my **real microphone** in Chrome and recorded with sound. With the recorded sample question, Gemini's input transcription once showed only the first word, although the answer matched the whole question. Voice-activity detection in the Live API decides when a turn ends, and it may cut off long pauses.
 * **Single provider:** if Gemini is down, the AI features are unavailable. Streaming and accounting keep working.
 * **Key exposure:** the Gemini key was shared once in a chat message during setup. It will be revoked and replaced after grading.
 * **Interval:** the decision context uses 1m candles only. The live bot trades 1m; the 5m and 15m intervals remain for analysis.

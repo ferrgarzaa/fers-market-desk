@@ -39,3 +39,4 @@ The student reviewed the generated code, ran it locally against live Yahoo data,
 
 **Keys and privacy:** I typed the Gemini key into the launcher on my laptop, which writes only `backend/.env` (git-ignored). The agent never saw the key, and it is not in the repository, the chat, the logs or the browser.
 * The live run (Dec 3) used Gemini inside the app: `gemini-3.5-flash-lite` and `gemini-3.8-live`. The agent drove the browser pane (I had started the app and created the key), recorded the frames and assembled the 4.3 video. I accepted Google's AI Studio terms and the age statement myself; the agent was not allowed to do that for me.
+* The final 4.3 video combines the captured frames with my own screen recording (Snipping Tool, with my microphone) of a live voice conversation in Chrome. I chose to keep only the market-overview answer. The agent started the recording and cut and assembled the clip with ffmpeg.
