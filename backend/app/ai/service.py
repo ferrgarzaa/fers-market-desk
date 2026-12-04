@@ -169,8 +169,12 @@ class AIService:
             "account": {"cash": round(snap["cash"], 2), "equity": round(snap["equity"], 2),
                         "position": {"qty": pos["qty"], "avg_cost": round(pos["avg_cost"], 4),
                                      "unrealized_pnl": round(pos["unrealized_pnl"], 2)} if pos else None},
-            "execution_rules": f"long-only; BUY spends {config.ALLOC:.0%} of cash; fills at the NEXT candle open; "
-                               f"fee {config.FEE_RATE:.2%}, slippage {config.SLIPPAGE:.2%}; all simulated",
+            "execution_rules": (f"long-only account: BUY opens a long position (spends {config.ALLOC:.0%} of cash) only "
+                                f"when flat; SELL CLOSES the existing long position (it is NOT a short sale) and is "
+                                f"only proposed when a position exists; fills at the NEXT candle open; fee "
+                                f"{config.FEE_RATE:.2%}, slippage {config.SLIPPAGE:.2%}; all simulated"),
+            "what_the_proposal_does": ("open a new long position" if proposed == "BUY" else
+                                       "close (sell) the existing long position" if proposed == "SELL" else "nothing"),
         }
 
     def workstation_snapshot(self) -> dict:

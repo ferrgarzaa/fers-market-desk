@@ -29,6 +29,9 @@ Answer with ONLY a JSON object, no prose around it:
 
 Rules:
 - action MUST be exactly the proposed_action or "HOLD". Never propose the opposite side.
+- The account is long-only: SELL means CLOSING the position the account already holds (see
+  account.position and what_the_proposal_does). It is never a short sale, so "long-only" is not a
+  reason to hold a SELL.
 - Choose HOLD when the context argues against the trade: tiny SMA separation, choppy/whipsaw price
   action, very low volume, data that looks stale, or a move that already reversed.
 - confidence is how sure you are that following your action is sensible given ONLY this data.
