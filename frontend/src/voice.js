@@ -156,3 +156,45 @@ export function stopVoice() {
 export function sendVoiceText(text) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'text', text }))
 }
+
+// Demo/accessibility: send a pre-recorded spoken question (synthetic voice, espeak-ng) through the
+// SAME audio pipeline as the microphone: decode -> 16 kHz PCM16 -> 40 ms chunks -> /ws/voice.
+export async function sendSampleQuestion(url = '/sample-question.wav') {
+  if (!ws || state.voice.state !== 'ready' || state.voice.sending) return
+  state.voice.sending = true
+  state.voice.muted = true                       // pause the real microphone while the clip plays
+  try {
+    const bytes = await (await fetch(url)).arrayBuffer()
+    const ctx = new AudioContext()
+    const decoded = await ctx.decodeAudioData(bytes.slice(0))
+    const src = ctx.createBufferSource()
+    src.buffer = decoded
+    src.connect(ctx.destination)
+    src.start()                                  // so the question is heard in the recording
+    const off = new OfflineAudioContext(1, Math.ceil(decoded.duration * 16000), 16000)
+    const s2 = off.createBufferSource()
+    s2.buffer = decoded
+    s2.connect(off.destination)
+    s2.start()
+    const pcm = (await off.startRendering()).getChannelData(0)
+    pushChat({ who: 'system', text: '🔊 Sent a recorded spoken question (synthetic voice) through the live audio pipeline.' })
+    const chunk = 640
+    const total = pcm.length + 16000 * 1.5          // 1.5 s of silence afterwards so the model detects the end
+    for (let i = 0; i < total; i += chunk) {
+      const out = new Int16Array(chunk)
+      for (let j = 0; j < chunk; j++) {
+        const v = i + j < pcm.length ? Math.max(-1, Math.min(1, pcm[i + j])) : 0
+        out[j] = v < 0 ? v * 0x8000 : v * 0x7fff
+      }
+      if (!ws || ws.readyState !== WebSocket.OPEN) break
+      ws.send(JSON.stringify({ type: 'audio', data: b64FromBuffer(out.buffer) }))
+      await new Promise((r) => setTimeout(r, 40))  // real-time pace, like a microphone
+    }
+    setTimeout(() => ctx.close(), 500)
+  } catch (e) {
+    pushChat({ who: 'system', kind: 'error', text: `Could not send the sample question: ${e}` })
+  } finally {
+    state.voice.muted = false
+    state.voice.sending = false
+  }
+}

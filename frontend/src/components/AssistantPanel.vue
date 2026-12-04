@@ -1,7 +1,7 @@
 <script setup>
 import { nextTick, ref, watch } from 'vue'
 import { analyzeChart, sendChat, state } from '../store.js'
-import { startVoice, stopVoice } from '../voice.js'
+import { sendSampleQuestion, startVoice, stopVoice } from '../voice.js'
 import { fmtTimeET } from '../format.js'
 
 const text = ref('')
@@ -49,6 +49,9 @@ function toggleVoice() { state.voice.state === 'ready' || state.voice.state === 
       <span v-if="state.voice.state === 'ready'" class="muted">{{ state.voice.mocked ? 'MOCK' : state.voice.model }}
         · {{ state.voice.speaking ? '🔊 speaking' : state.voice.listening ? '🎤 listening' : '' }}</span>
       <span v-if="state.voice.state === 'error'" class="down err">{{ state.voice.error }}</span>
+      <button v-if="state.voice.state === 'ready'" class="sample" :disabled="state.voice.sending" data-testid="voice-sample"
+              title="Plays a recorded spoken question into the live session (no microphone needed)"
+              @click="sendSampleQuestion()">{{ state.voice.sending ? 'sending…' : '🔊 Ask sample question' }}</button>
     </div>
     <div class="input">
       <input v-model="text" placeholder="Ask the assistant…" data-testid="chat-input" @keydown.enter="send()" />
@@ -76,6 +79,7 @@ function toggleVoice() { state.voice.state === 'ready' || state.voice.state === 
 .thumb { max-width: 100%; max-height: 90px; border: 1px solid var(--line); margin: 3px 0; }
 .voice-bar { display: flex; gap: 8px; align-items: center; padding: 4px 8px; font-size: 11px; border-top: 1px solid var(--line); background: #0e0b16; flex-wrap: wrap; }
 .err { font-size: 10px; }
+.sample { margin-left: auto; text-transform: none; padding: 2px 6px; }
 .input { display: flex; gap: 4px; padding: 6px; border-top: 1px solid var(--line); }
 .input input { flex: 1; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line); font-family: var(--font); padding: 5px; }
 </style>

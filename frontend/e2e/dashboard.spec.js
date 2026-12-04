@@ -81,6 +81,8 @@ test('Part 4.3: AI decision with checks, grounded chat, chart vision and voice (
   await page.getByTestId('voice-btn').click()
   await expect(page.getByTestId('voice-state')).toContainText('READY')
   await expect(page.getByTestId('assistant')).toContainText('MOCK voice: the simulated account equity is', { timeout: 15000 })
+  await page.getByTestId('voice-sample').click()
+  await expect(page.getByTestId('assistant')).toContainText('Sent a recorded spoken question')
   await page.screenshot({ path: '../docs/evidence/e2e-4.3-ai.png' })
   await page.getByTestId('voice-btn').click()
   await expect(page.getByTestId('voice-state')).toContainText('OFF')
