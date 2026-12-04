@@ -6,7 +6,7 @@
 | | |
 |---|---|
 | **GitHub repository** | https://github.com/ferrgarzaa/fers-market-desk |
-| **Submitted commit** | `COMMIT_SHA` — https://github.com/ferrgarzaa/fers-market-desk/commit/COMMIT_SHA |
+| **Submitted commit** | `86a6156bafe81c4b188578b2028f6ac1efb96841` — https://github.com/ferrgarzaa/fers-market-desk/commit/86a6156bafe81c4b188578b2028f6ac1efb96841 |
 | **Demo + process video (48 s)** | https://github.com/ferrgarzaa/fers-market-desk/blob/main/docs/demo/fers-market-desk-4.3-demo.mp4 (click *View raw* / download to play) |
 | **CI (GitHub Actions)** | https://github.com/ferrgarzaa/fers-market-desk/actions |
 | **AI design** | [docs/AI.md](docs/AI.md) · [EVIDENCE-LOG.md](EVIDENCE-LOG.md) (#11–#16) · [AI-USE.md](AI-USE.md) |
