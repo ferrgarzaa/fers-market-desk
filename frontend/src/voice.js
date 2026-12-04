@@ -69,7 +69,9 @@ async function startMic() {
   try {
     micStream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
   } catch (e) {
-    fail('microphone', `Microphone unavailable: ${e.name || e}. Allow microphone access for localhost and try again.`)
+    // keep the session open: the 🔊 sample question can still be sent through the same pipeline
+    state.voice.micError = `${e.name || e}`
+    pushChat({ who: 'system', kind: 'error', text: `Microphone unavailable (${e.name || e}). The voice session stays open: use 🔊 Ask sample question, or allow microphone access and restart voice.` })
     return
   }
   micCtx = new AudioContext()
