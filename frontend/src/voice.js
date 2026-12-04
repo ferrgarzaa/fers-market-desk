@@ -180,8 +180,10 @@ export async function sendSampleQuestion(url = '/sample-question.wav') {
     s2.start()
     const pcm = (await off.startRendering()).getChannelData(0)
     pushChat({ who: 'system', text: '🔊 Sent a recorded spoken question (synthetic voice) through the live audio pipeline.' })
-    const chunk = 640
-    const total = pcm.length + 16000 * 1.5          // 1.5 s of silence afterwards so the model detects the end
+    // Sent back-to-back (not paced by timers): background tabs throttle setTimeout, and gaps inside
+    // the clip made the model's voice-activity detection end the turn after the first word.
+    const chunk = 1600                               // 100 ms per message
+    const total = pcm.length + 16000 * 1.0          // + 1 s of trailing silence
     for (let i = 0; i < total; i += chunk) {
       const out = new Int16Array(chunk)
       for (let j = 0; j < chunk; j++) {
@@ -190,8 +192,8 @@ export async function sendSampleQuestion(url = '/sample-question.wav') {
       }
       if (!ws || ws.readyState !== WebSocket.OPEN) break
       ws.send(JSON.stringify({ type: 'audio', data: b64FromBuffer(out.buffer) }))
-      await new Promise((r) => setTimeout(r, 40))  // real-time pace, like a microphone
     }
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'audio_end' }))  // explicit end of turn
     setTimeout(() => ctx.close(), 500)
   } catch (e) {
     pushChat({ who: 'system', kind: 'error', text: `Could not send the sample question: ${e}` })
