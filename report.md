@@ -6,7 +6,7 @@
 | | |
 |---|---|
 | **GitHub repository** | https://github.com/ferrgarzaa/fers-market-desk |
-| **Submitted commit** | `c1678eef3f2df66beca58e8b2dac0ba75a92f000` — https://github.com/ferrgarzaa/fers-market-desk/commit/c1678eef3f2df66beca58e8b2dac0ba75a92f000 |
+| **Submitted commit** | `4f300045840f39c224a843d1b02e823ad6cc06a4` — https://github.com/ferrgarzaa/fers-market-desk/commit/4f300045840f39c224a843d1b02e823ad6cc06a4 |
 | **Demo + process video (58 s, with sound; the voice conversation is played at 1.7× speed, labelled on screen, to fit the 1-minute limit)** | https://github.com/ferrgarzaa/fers-market-desk/blob/main/docs/demo/fers-market-desk-4.3-demo.mp4 (click *View raw* / download to play) |
 | **Extra evidence: full voice conversation (1 min 23 s, unedited)** | https://github.com/ferrgarzaa/fers-market-desk/blob/main/docs/demo/voice-conversation-full.mp4 — my whole live conversation with the voice assistant, including the question about how the app works |
 | **CI (GitHub Actions)** | https://github.com/ferrgarzaa/fers-market-desk/actions |
