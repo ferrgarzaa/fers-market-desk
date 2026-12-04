@@ -126,7 +126,7 @@ GitHub Actions runs both suites on every push ([.github/workflows/ci.yml](.githu
 * [AGENTS.md](AGENTS.md) — instructions for coding agents working on this repo
 * [AI-USE.md](AI-USE.md) — tool and model disclosure
 * [EVIDENCE-LOG.md](EVIDENCE-LOG.md) — curated evidence log
-* [report.md](report.md) — Part 4.1 submission report
+* [report.md](report.md) — Part 4.3 submission report ([4.1](docs/reports/report-4.1.md), [4.2](docs/reports/report-4.2.md))
 
 ## Known limitations
 See the *Remaining limitations* section in [report.md](report.md). In short: Yahoo's stream is unofficial and only sends a message when a quote changes. Per-candle volume is derived from cumulative counters and is approximate. NYSE holidays are not modelled.

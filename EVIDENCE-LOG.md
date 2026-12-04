@@ -119,3 +119,29 @@ Each entry links an intention, the instruction that produced it, the resulting c
 * **Decision:** through the backend (`/ws/voice`). The key stays server-side, the model is grounded with a `get_workstation_state` tool that the backend answers with fresh data, and failures (no key, unreachable, setup rejected, dropped session, microphone denied) become clear UI messages and rows in `ai_log`.
 * **Tests:** `test_voice.py` (6 tests with a fake upstream), plus the Playwright test with Chrome's fake microphone.
 * **Uncertainty:** the fake upstream follows the documented message format. The real Gemini Live behaviour is shown in the live run and the video.
+
+### 16. Live observations with Gemini (Dec 3 2026, my laptop, Yahoo live feed) and a prompt revision
+* **Setup:** the key was created after Google's age verification (#12). The logged models were `gemini-3.5-flash-lite` (text and vision) and `gemini-3.8-live` (voice); 67 models were visible to the key.
+* **Decisions recorded in `ai_decisions` (ET):**
+
+| # | Time | Symbol | Trigger | Proposed | AI | Status → action |
+|---|---|---|---|---|---|---|
+| 1–4 | 20:17–20:21 | ETH/BTC | SMA cross | SELL | – | **ai_error (no_key)** → HOLD (the run before the key existed) |
+| 5–6 | 20:25, 20:34 | AAPL, NVDA | SMA cross | SELL | – | **skipped** before any call: no position to sell |
+| 7 | 20:38:04 | AAPL | SMA cross | BUY | HOLD 0.90 | **held**: "volume of 0.0 … SMA separation 0.00156% … unreliable" (after hours) |
+| 8 | 20:38:54 | BTC | manual | SELL | – | **ai_error (timeout > 20 s)** → HOLD |
+| 9 | 20:39:18 | ETH | manual | SELL | HOLD 1.00 | **held**: "the simulation is long-only, meaning a SELL action cannot be executed" ← model error |
+| 10 | 20:41:41 | ETH | manual (dry run) | SELL | SELL 0.85 | **accepted** after the prompt fix |
+| 11 | 20:42:47 | ETH | manual (act) | SELL | SELL 0.85 | **accepted** → order #5 → **filled 20:43 open** @ 1603.40, realized −$935.96 |
+| 12 | 20:46:08 | ETH | SMA cross | BUY | – | **ai_error: HTTP 503 "model is currently experiencing high demand"** → HOLD |
+| 13 | 20:47:02 | BTC | SMA cross | BUY | – | **skipped**: already long |
+
+* **Revised approach (decision #9 → #10):** the model refused a valid SELL because it read "long-only" as "cannot sell". The context did not say that a SELL **closes** the existing position. Fix in commit `213b9f5`: `execution_rules` now says *"SELL CLOSES the existing long position (it is NOT a short sale)"*, the context has a new field `what_the_proposal_does`, and the system prompt has a new rule. In the same situation a minute later, the model answered *SELL 0.85 — "Executing the SELL closes the existing long position of 5.03 units"*.
+  ```python
+  "what_the_proposal_does": ("open a new long position" if proposed == "BUY" else
+                             "close (sell) the existing long position" if proposed == "SELL" else "nothing"),
+  ```
+* **Chat:** at 20:43:31 it timed out (HTTP 504 shown in the UI). On retry it answered in 3.9 s with the account's numbers (equity, cash, the realized −$935.96, data age).
+* **Vision:** a 5.4 s answer that read the drop, the volume spike near 20:15 and SMA9 below SMA21, cross-checked them against the numeric SMAs, and said that decimals cannot be read from pixels.
+* **Voice (revised approach):** the browser pane blocks the microphone, and the app kept the session open (as designed). The first recorded question was cut after "How": the chunks were paced with `setTimeout`, the background pane throttled them, and Gemini Live's voice-activity detection ended the turn. Fix in commit `b65e027`: the clip is now sent back-to-back, followed by `audioStreamEnd`. On the second try `gemini-3.8-live` **called `get_workstation_state`** and answered by voice: *"Your overall account return is currently negative 2.69%, with total equity at 97,307 dollars and 35 cents… BTC at approximately 52,613 dollars."*
+* **Remaining uncertainty:** the input transcription showed only the first word ("How"), although the answer matched the full question. Real-microphone speech was not tested in this run, because the pane blocks microphones. The path is the same one the Playwright test exercises with Chrome's fake microphone.
